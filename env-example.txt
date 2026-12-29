@@ -1,0 +1,46 @@
+# BlastX backend 11.0 + bot settings. setup.sh copies this to .env. Edit .env with: nano ~/blastx/.env
+# Secrets live ONLY in this file on your AWS machine. Never send them to anyone.
+PORT=3000
+APP_KEY=
+DHAN_CLIENT_ID=
+DHAN_PIN=
+DHAN_TOTP_SECRET=
+
+# ---- Bot (safe defaults) ----
+# dry = order ka JSON log hota hai, Dhan ko kuch nahi jata. live = ASLI order. Pehle kuch din dry chalao.
+BOT_MODE=dry
+# 11.3 reverse mode: 1 = CE signal par PE, PE par CE (same strike). Pehle BOT_MODE=dry me hi chalao.
+BOT_REVERSE=0
+# 1 = asli option ke SL/target se exit (default). 0 = ulte option ke apne SL 10 / target 15.
+BOT_REV_SLTG=1
+# 1 = bot par din ki trade/profit/loss limit band. 0 = limit chalu (default, asli paise ke liye behtar).
+BOT_NO_LIMIT=0
+# 11.4 / V7.6.12: 1 = sirf A box (seedha) + A+ (ulta), SL 10 / target 20 (default). 0 = purana V7.6.11 tareeka.
+BOT_X12=1
+# DATA_DIR=/home/ubuntu/blastx/data   (11.2: roz ka 1-min CSV yahan; khali chhodo to backend folder ke andar data/)
+# off = subah bot band rehta hai, app ke Server bot card se ON karo. on = khud chalu.
+BOT_START=off
+BOT_INDEX=NIFTY,SENSEX
+# managed = entry + SL order at Dhan that the engine moves up, half exits (needs 2 lots). super = old super order with fixed SL/target.
+BOT_STYLE=managed
+# half exit needs 2 lots or more
+BOT_LOTS=1
+BOT_LOTS_HARDCAP=2
+BOT_SL_PTS=10
+BOT_TGT_PTS=15
+BOT_TRAIL_PTS=0
+BOT_USE_APP_SLTG=0
+BOT_SL_MAX_PTS=20
+BOT_DAY_TARGET_PTS=25
+BOT_DAY_LOSS_PTS=20
+BOT_MAX_TRADES=4
+BOT_MAX_OPEN=1
+BOT_COOLDOWN_SEC=180
+BOT_LIMIT_BUF=0.5
+BOT_FILL_WAIT_SEC=20
+BOT_PRODUCT=INTRADAY
+BOT_FROM=09:16
+BOT_LAST_ENTRY=15:00
+BOT_SQUAREOFF=15:15
+# setup.sh fills this with a random value. Leave it.
+BOT_SECRET=

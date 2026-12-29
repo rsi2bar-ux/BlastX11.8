@@ -1,0 +1,237 @@
+BLASTX BOT ON AWS (Dhan) - STEP BY STEP
+=======================================
+Kya banega: AWS Mumbai me ek chhota computer (EC2) 24x7 chalega.
+- Us par backend 11.0 (Dhan data + order) aur BlastX engine (bot.js) chalega.
+- Blast aane par engine order maangta hai, backend risk check karke Dhan ko SUPER ORDER bhejta hai (entry + SL + target ek saath).
+- Default DRY RUN: order ka pura JSON log hota hai, Dhan ko kuch nahi jata. LIVE sirf tab jab aap .env me BOT_MODE=live karoge.
+- Aapka token / PIN / TOTP secret sirf AWS machine ki .env file me rahega. Kisi ko mat bhejna.
+
+Zip me files: server.js, bot.js, app.html, package.json, setup.sh, env-example.txt, SETUP-AWS.txt
+
+---------------------------------------
+STEP 1. AWS account
+---------------------------------------
+1. aws.amazon.com par "Create an AWS Account". Card verify hoga (thoda paisa hold ho sakta hai).
+2. Login karke upar right me Region "Asia Pacific (Mumbai) ap-south-1" chuno.
+   Dikhega: region ke naam me "Mumbai".
+3. Billing me "Budgets" se ek budget alert bana lo (jaise $15/month), taki bill ka email aaye.
+
+---------------------------------------
+STEP 2. EC2 machine banao
+---------------------------------------
+EC2 > Instances > Launch instances:
+- Name: blastx
+- OS: Ubuntu Server 24.04 LTS (64-bit x86)
+- Instance type: t3.small (2 GB RAM). t3.micro (1 GB) par jsdom bhari pad sakta hai.
+- Key pair: "Create new key pair" > naam blastx > type RSA > format .pem > download.
+  blastx.pem ko C:\aws\ folder me rakho. Ye file kho gayi to machine me ghus nahi paoge.
+- Network settings > Edit > Security group me 3 rules:
+  SSH 22 = "My IP"   |   HTTP 80 = Anywhere   |   HTTPS 443 = Anywhere
+  (3000 port mat kholna.)
+- Storage: 20 GB gp3
+- Launch instance.
+Dikhega: Instance state "Running", Status check "2/2 checks passed" (2-3 min).
+
+---------------------------------------
+STEP 3. Elastic IP (fixed IP) - setup.sh se PEHLE
+---------------------------------------
+EC2 > Network & Security > Elastic IPs > Allocate Elastic IP address > Allocate.
+Phir us IP ko select > Actions > Associate Elastic IP address > Instance = blastx > Associate.
+Dikhega: instance ke "Public IPv4 address" me wahi Elastic IP. Ise likh lo, jaise 13.233.10.20
+Ye IP kabhi nahi badlega (instance stop/start par bhi). Isi ko Dhan me whitelist karna hai.
+(Elastic IP machine se juda rahe to free jaisa hai; bina machine ke pada rahe to charge lagta hai.)
+
+---------------------------------------
+STEP 4. Files machine par bhejo (Windows PowerShell)
+---------------------------------------
+Zip ko unzip karke files C:\aws\blastx\ me rakho. PowerShell kholo:
+
+  cd C:\aws
+  icacls blastx.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"
+  ssh -i blastx.pem ubuntu@13.233.10.20 "mkdir -p ~/blastx"
+  scp -i blastx.pem C:\aws\blastx\* ubuntu@13.233.10.20:~/blastx/
+
+(13.233.10.20 ki jagah apna Elastic IP.) Pehli baar "Are you sure... (yes/no)" aaye to yes likho.
+Dikhega: har file ka naam 100% ke saath.
+
+---------------------------------------
+STEP 5. Setup chalao
+---------------------------------------
+  ssh -i blastx.pem ubuntu@13.233.10.20
+  bash ~/blastx/setup.sh
+
+3-5 minute lagenge. End me dikhega:
+  Public IP: 13.233.10.20
+  Backend URL for the app: https://13-233-10-20.sslip.io
+Ye URL likh lo. (sslip.io free naam hai jo aapke IP par point karta hai, Caddy us par HTTPS laga deta hai.)
+
+---------------------------------------
+STEP 6. .env bharo (secrets yahin)
+---------------------------------------
+  nano ~/blastx/.env
+Bharo:
+  APP_KEY=        (wahi jo app me daalte ho, ya naya lamba password)
+  DHAN_CLIENT_ID=
+  DHAN_PIN=
+  DHAN_TOTP_SECRET=
+Baaki BOT_ settings default rehne do. BOT_MODE=dry hi rehne do.
+Save: Ctrl+O, Enter, Ctrl+X. Phir:
+  sudo systemctl restart blastx blastx-bot caddy
+  systemctl status blastx --no-pager
+Dikhega: "active (running)" (hara).
+Engine check:  journalctl -u blastx-bot -n 20 --no-pager
+Dikhega: "BlastX headless engine chalu".
+
+---------------------------------------
+STEP 7. Health check (browser me)
+---------------------------------------
+  https://13-233-10-20.sslip.io/health
+Dikhega: "version":"data-11.0-bot", "tokenOk":true, "bot":{"mode":"dry","on":false,...}
+tokenOk false ho to .env ke Dhan values dobara dekho, phir restart.
+Pehli baar HTTPS banne me 1 minute lag sakta hai.
+
+---------------------------------------
+STEP 8. Render wala backend band karo
+---------------------------------------
+Dono backend ek hi Dhan account se login karenge to ek ka token doosre ko kaat sakta hai.
+Render dashboard > sudhirprodesk7-1 service > Settings > Suspend.
+Aage data aur bot dono AWS backend se.
+
+---------------------------------------
+STEP 9. Dhan me static IP whitelist
+---------------------------------------
+Dhan ka rule: order bhejne ki API sirf whitelisted static IP se chalti hai.
+Tareeka A (Dhan web): web.dhan.co > Profile > DhanHQ Trading APIs > Static IP > Primary IP me Elastic IP daalo > Save.
+  (Menu ka naam thoda alag ho sakta hai, "Static IP" dhundo.)
+Tareeka B (backend se, ek link):
+  https://13-233-10-20.sslip.io/bot/setip?key=APNA_APP_KEY&ip=13.233.10.20
+  Dikhega: "ok":true aur Dhan ka jawab.
+Check:  https://13-233-10-20.sslip.io/bot/getip?key=APNA_APP_KEY
+Dhan IP badalne par kuch din ka lock laga sakta hai, isliye sahi Elastic IP hi daalo.
+
+---------------------------------------
+STEP 10. App ko naye backend par lao
+---------------------------------------
+BlastX V7.6.9 app > Settings > Backend URL = https://13-233-10-20.sslip.io , App key = wahi APP_KEY > Save.
+Settings me sabse upar Pilot card ke neeche "Server bot (AWS, asli Dhan)" card:
+- DRY RUN (hara) / LIVE (laal), ON/OFF button, aaj ke points, trades, log.
+- KILL: 2 baar dabao = nayi entry band + khuli position market se bahar.
+Dikhega: "DRY RUN (order nahi jata) ... engine chalu".
+Phone ka pilot sirf phone par paper chalata hai. Asli entry server ka engine leta hai, phone band ho tab bhi.
+
+---------------------------------------
+STEP 11. Dry run (kam se kam 3-5 din)
+---------------------------------------
+Subah 9:10 se pehle app me Server bot ON karo (ya .env me BOT_START=on).
+Har blast par log me "DRY RUN order (nahi bheja): {...}" aayega: wahi exact JSON jo live me Dhan ko jayega.
+Shaam ko dekho: entry, SL, target, points sahi lage?
+
+---------------------------------------
+STEP 12. LIVE (jab aap khud tay karo)
+---------------------------------------
+  nano ~/blastx/.env   > BOT_MODE=live  (BOT_LOTS=1 hi rakho)
+  sudo systemctl restart blastx blastx-bot
+App card me laal "LIVE (asli order)" dikhega. Pehle din paas baith kar dekho.
+Wapas safe: BOT_MODE=dry + restart, ya app me KILL.
+
+---------------------------------------
+BOT KE RULES (server par, har order se pehle)
+---------------------------------------
+- Entry samay 09:16 se 15:00, 15:15 par khuli position bahar.
+- 1 lot (BOT_LOTS, upar se cap BOT_LOTS_HARDCAP=2).
+- Entry LIMIT (bhav + 0.5). Fill hote hi Dhan par SL-M order (10 pt) lagta hai. Engine SL ko sirf upar khiskata hai (purana SL order cancel, naya lagta hai), target par aadha exit market se, baaki trail/A1 exit par. Aadha exit ke liye BOT_LOTS=2 chahiye. BOT_STYLE=super rakho to purana super order (SL 10 / target 15) chalega.
+- Din: +25 pt par band, -20 pt par band, max 4 trade, ek time me 1 position.
+- SL ke baad usi index+side par 3 min cooldown. Same strike 5 min me dobara nahi.
+- Bhav signal se door bhaag gaya to skip. 20 sec me fill na ho to entry cancel.
+- Fake CHoCH exit app se aaye to position bahar.
+- Order sirf isi machine ka engine maang sakta hai (localhost + BOT_SECRET). Phone se order nahi jata, sirf ON/OFF/KILL.
+
+---------------------------------------
+ROZ KE KAAM / DIKKAT
+---------------------------------------
+Log dekhna:     journalctl -u blastx-bot -f        (band: Ctrl+C)
+Backend log:    journalctl -u blastx -n 50 --no-pager
+Restart:        sudo systemctl restart blastx blastx-bot
+Machine reboot ho to sab khud chalu ho jata hai. Engine roz 08:55 par khud restart hota hai.
+KILL ke baad: https://13-233-10-20.sslip.io/bot/reset?key=APP_KEY , phir app se ON.
+Nayi file update: Step 4 wala scp, phir restart.
+
+---------------------------------------
+BACKEND 11.2 (28 Dec): ROZ KA 1-MIN CSV + BOT PRACTICE
+---------------------------------------
+Update: naya server.js Step 4 wale scp se upload karo, phir
+  sudo systemctl restart blastx blastx-bot
+.env me kuch badalna nahi. BOT_MODE=dry hi rehne do (practice, asli order nahi jata).
+
+Roz 15:36 ke baad server khud NIFTY aur SENSEX ka 1-min CSV banata hai:
+  din ke high-low ke 8 strike upar-niche tak har CE/PE ki 1-min candle, volume, OI, IV, spot.
+  File: ~/blastx/data/BlastX-1min-NIFTY-YYYY-MM-DD.csv (SENSEX bhi). Purane din delete nahi hote.
+App me Data tab: "Aaj ka 1-min CSV" dabao (server se aata hai; server na mile to phone ke record se).
+"Server ke din" se pichhle kisi din ka CSV phir se download kar sakte ho.
+Wahi din app ke "Purana din" replay me bhi chalta hai (server ki apni file se).
+
+Bot practice: BOT_MODE=dry me bot live bhav par wahi entry, SL, aadha exit, trail chalata hai, bas order Dhan ko nahi jata.
+SL ab trigger ke bajaye us waqt ke asli bhav par bharta hai (SL-M jaisa, slippage dikhega).
+App ke Server bot card me "Bot CSV" se aaj ke bot trade download karo. Pichhle din ~/blastx/data/BlastX-bot-*.json me rehte hain.
+
+---------------------------------------
+BACKEND 11.3 (28 Dec): REVERSE MODE
+---------------------------------------
+Naya server.js, bot.js, app.html upload karo, .env me ye 3 line jodo (env-example.txt dekho), phir
+  sudo systemctl restart blastx blastx-bot
+  BOT_REVERSE=1      CE signal par same strike ka PE, PE par CE
+  BOT_REV_SLTG=1     asli option SL tak gire to hamara target, asli target tak jaye to hamara SL (apna 10 pt SL safety ke liye Dhan par rehta hai)
+  BOT_NO_LIMIT=0     din ki limit chalu rakho jab tak dry me pura bharosa na ho
+BOT_MODE=dry hi rakho. Engine log ki pehli line me "reverse ON" dikhega.
+
+---------------------------------------
+BACKEND 11.4 (28 Dec): V7.6.12 ENGINE
+---------------------------------------
+Naya bot.js aur app.html upload karo (server.js me sirf version badla), phir
+  sudo systemctl restart blastx blastx-bot
+Engine ab sirf A box (seedha) aur A+ (ulta) leta hai, SL 10 / target 20. Purana tareeka chahiye to .env me BOT_X12=0.
+Is mode me BOT_REVERSE ki zarurat nahi (A+ khud ulta hota hai). BOT_MODE=dry hi rakho.
+
+---------------------------------------
+BACKEND 11.4 (28 Dec): DEPTH CSV
+---------------------------------------
+Har minute NIFTY aur SENSEX ke ATM se 2 strike upar-niche CE/PE ka 5-level bid/ask summary: ~/blastx/data/BlastX-depth-NIFTY-YYYY-MM-DD.csv (din ka lagbhag 1 MB).
+Bot ki har khuli trade (NIFTY) ka 200-level summary har minute: ~/blastx/data/BlastX-depth200-YYYY-MM-DD.csv (bahut chhota).
+Columns: best bid/ask, spread, 2 aur 5 point ke andar bid/ask qty, imbalance, agli badi ask/bid wall ki doori aur qty (vacuum).
+App ka "Aaj ka 1-min CSV" ye files bhi saath me download karta hai. Dhan BSE (SENSEX) ka 200-level nahi deta, isliye SENSEX ka sirf 5-level.
+
+---------------------------------------
+BACKEND 11.4.1 (28 Dec): HISTORY EXPORTER KE LIYE INDEX 1-MIN
+---------------------------------------
+Sirf ek naya route jodha hai: /idx1m (NIFTY/SENSEX index ki 1-min candle, kisi bhi purani date range ki, Dhan se).
+Baaki sab 11.4 jaisa, bot ki koi setting nahi badli.
+Update: naya server.js Step 4 wale scp se upload karo, phir
+  sudo systemctl restart blastx blastx-bot
+.env me kuch badalna nahi.
+
+---------------------------------------
+BACKEND 11.5 (28 Dec): 30 SECOND CANDLE
+---------------------------------------
+Market ke time har 30 second ki candle banti hai: NIFTY aur SENSEX index + ATM se 2 strike upar-niche CE/PE.
+File: ~/blastx/data/BlastX-30s-NIFTY-YYYY-MM-DD.csv aur BlastX-30s-SENSEX-YYYY-MM-DD.csv
+Columns: date, time, index, strike, type (IDX/CE/PE), open, high, low, close, volume, avg_spread, max_spread, bid, ask, oi, spot.
+App ka "Aaj ka 1-min CSV" button ye dono file bhi download karta hai. Kuch din ki file jama hone par 30s scalp setup ka test hoga.
+/idx1m (History Exporter) bhi isi me hai. .env me kuch badalna nahi.
+Update: server.js, bot.js, app.html upload karo, phir: sudo systemctl restart blastx blastx-bot
+
+---------------------------------------
+BACKEND 11.6 (29 Dec): DEPTH HAR 10 SECOND
+---------------------------------------
+Bot ki har khuli NIFTY trade ka 200-level depth summary ab har 10 second (pehle har minute) BlastX-depth200-YYYY-MM-DD.csv me jaata hai.
+Isse kuch din baad "gray box (depth) se auto target / SL" ka asli test ho sakega. Bot DRY me bhi trade leta hai, isliye data dry me bhi banega.
+Baaki sab 11.5 jaisa (30s candle, /idx1m). .env me kuch nahi badalna.
+
+=== 11.7 (29 Dec 2026) ===
+- Chain har minute file me save: BlastX-chain-NIFTY-DATE.csv / BlastX-chain-SENSEX-DATE.csv (ATM +-15 strike: LTP, volume, OI, IV dono side).
+- Naye raste: /dayfiles?date=YYYY-MM-DD (us din ki saari file ki list) aur /dayfile?file=NAAM (ek file). App V7.6.20 inhi se "Us din ka data" download karta hai.
+- Update: server.js badlo, phir sudo systemctl restart blastx blastx-bot
+
+=== 11.8 (29 Dec 2026) ===
+- Root URL par status page (ONLINE, Dhan feed, Depth feed, Ticks, Packets, Subscriptions, Chain rows, links). /status = wahi JSON, bina key.
+- Naye env (sab optional, default wahi purane): HOST, CORS_ORIGIN, BACKEND_NAME, NIFTY_/SENSEX_SECURITY_ID, _STRIKE_STEP, _LOT_SIZE, _FNO_SEGMENT, VIX_SECURITY_ID, ENABLE_DHAN_FEED, ENABLE_200_DEPTH, MAX_SUBSCRIPTIONS, MAX_DEPTH_BOOKS, TICK_BUFFER_SIZE, RUN_BOT.
+- Render par lagana: RENDER-SETUP.txt aur render-env.txt dekho.

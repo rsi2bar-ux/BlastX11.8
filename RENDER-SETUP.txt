@@ -1,0 +1,20 @@
+BlastX Backend 11.8 on Render (29 Dec 2026)
+
+1. GitHub par nayi private repo banao, is zip ki saari file seedhi (bina folder) upload karo.
+2. Render > New > Web Service > wahi repo.
+   Runtime: Node · Build command: npm install · Start command: node server.js
+3. Environment > "Add from .env" > render-env.txt ka poora text paste karo.
+   Phir khud bharo: DHAN_CLIENT_ID, DHAN_PIN, DHAN_TOTP_SECRET.
+   APP_KEY aur BOT_SECRET: koi bhi lamba random text (Render ka "Generate" button bhi chalega). App ki Settings me wahi APP_KEY daalna.
+4. Deploy ke baad service ka URL browser me kholo: status page dikhega (ONLINE, Dhan feed, Depth feed, Ticks, Packets, Subscriptions, Chain rows, links).
+   App me Backend URL = wahi URL (aakhir me / ke bina).
+
+Strike ke codes: har strike ka Dhan security ID backend khud Dhan ki scrip master file (DHAN_MASTER) se nikalta hai. Har strike ka alag variable nahi chahiye.
+
+Render ki baatein:
+- Free plan 15 min tak koi request na aaye to so jata hai. Soya hua backend na live feed leta hai, na roz ki CSV banata hai. Market ke waqt jagaye rakhne ke liye app khula rakho, ya koi uptime pinger har 5 min /health kholta rahe.
+- Free plan ki disk pakki nahi: restart, deploy ya sone ke baad roz ki CSV mit jati hai. Pakki saving ke liye paid plan + Disk (mount path /var/data) lo aur DATA_DIR=/var/data/blastx rakho. Ya din khatam hote hi app se "Us din ka data" download kar lo.
+- Dhan par asli order ke liye apna fixed (static) IP register karna padta hai. Render ka IP aapka apna fixed nahi hai, isliye yahan BOT_MODE=dry hi rakho; asli order wala bot AWS par.
+- RUN_BOT=1 karoge to isi service me bot engine bhi chalega (dry). Iske liye BOT_SECRET bharna zaroori.
+
+Jo variable BlastX nahi padhta (daalne se kuch nahi hoga): BANKNIFTY / FINNIFTY / MIDCPNIFTY ID (BlastX sirf NIFTY aur SENSEX), VAPID push keys (is backend me web push nahi).
