@@ -1,0 +1,9 @@
+{
+  "name": "blastx-backend",
+  "version": "11.9.2",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "bot": "node bot.js" },
+  "dependencies": { "jsdom": "^25.0.1" },
+  "engines": { "node": ">=22" }
+}
